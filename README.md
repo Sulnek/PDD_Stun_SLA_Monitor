@@ -1,14 +1,17 @@
 # STUN Monitor
 
-## Opis rozwiązania
-Logi są w `results`, wykresy są w `plots_nodes` i w `plots_servers`. Te w `plots_servers` to - jeżeli dobrze rozumiem te o które chodziło, natomiast te w `plot_nodes` to te, które służyły mi do porównywania latency i availability z node'ów. (Mają uśrednione wartości po wszystkich serwerach dla każdego node'a)
+## Overview
 
-Wnioski z wykresów są takie że agenci w Europie/Stanach są lepsi
-tj. mają niższe latency i jednocześnie wyższe availability od tych w Japoni/Australii.
+This is a task I solved during the PDD (Big Data Programming) course at University of Warsaw. The content of the task is in the file `Second assignment.ipynb`.
 
+## Solution description
 
+Logs are in `results`, charts are in `plots_nodes` and `plots_servers`. 
 
-## Uruchamianie
+The conclusions from the charts are that agents in Europe/the United States are better,
+i.e. they have lower latency and at the same time higher availability than those in Japan/Australia.
+
+## Running
 
 ### 1. Terraform
 
@@ -30,7 +33,7 @@ ansible-playbook -i inventory.ini playbook.yml
 cd ..
 ```
 
-Tworzone tematy:
+Created topics:
 
 ```text
 stun_metrics
@@ -41,39 +44,37 @@ stun_bottom_ten_percent_latency
 stun_global_availability
 ```
 
-### 3. Uruchomienie agentów
+### 3. Starting the agents
 
-Na każdym Agent Node:
+On each Agent Node:
 
 ```bash
 cd /opt/stun-sla
 ./run_agent.sh $(hostname)
 ```
 
-### 4. Uruchomienie centrali
+### 4. Starting the central node
 
 ```bash
 cd /opt/stun-sla
 ./run_central.sh
 ```
 
+### 5. Charts
 
-### 5. Wykresy
+After starting everything and collecting data for a few hours...
+First, we copy all log files (they are in `opt/stun-sla/logs/*jsnol`) to the local computer using `scp`, and then we run `python/plot_results_nodes.py`
+or `python/plot_results_servers.py` depending on the type of charts we want to produce.
 
-Po odpaleniu i zebraniu danych przez kilka godzin...
-Najpierw kopiujemy wszystkie pliki logów (są w `opt/stun-sla/logs/*jsnol`)na lokalny komputer za pomocą `scp` i tu już odpalamy `python/plot_results_nodes.py`
-lub `python/plot_results_nodes.py` w zależności od typu wykresów które chcemy wyprodukować.
+### 6. Process cleanup
 
-
-### 6. Cleenup procesów
-
-Zatrzymanie agenta:
+Stopping the agent:
 
 ```bash
 kill $(cat /opt/stun-sla/logs/agent_$(hostname).pid)
 ```
 
-Zatrzymanie centrali:
+Stopping the central node:
 
 ```bash
 kill $(cat /opt/stun-sla/logs/central.pid)
