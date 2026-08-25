@@ -1,0 +1,19 @@
+process.roles=broker,controller
+node.id=1
+controller.quorum.voters=1@{{ ansible_default_ipv4.address }}:9093
+
+listeners=PLAINTEXT://0.0.0.0:9092,CONTROLLER://{{ ansible_default_ipv4.address }}:9093
+advertised.listeners=PLAINTEXT://{{ ansible_default_ipv4.address }}:9092
+listener.security.protocol.map=CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+controller.listener.names=CONTROLLER
+inter.broker.listener.name=PLAINTEXT
+
+log.dirs=/var/lib/kafka/kraft-combined-logs
+num.partitions=1
+default.replication.factor=1
+offsets.topic.replication.factor=1
+transaction.state.log.replication.factor=1
+transaction.state.log.min.isr=1
+
+group.initial.rebalance.delay.ms=0
+auto.create.topics.enable=true

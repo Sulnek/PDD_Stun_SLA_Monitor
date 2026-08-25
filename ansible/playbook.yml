@@ -1,0 +1,165 @@
+- name: Configure STUN SLA Monitor nodes
+  hosts: all
+  become: true
+  vars_files:
+    - group_vars.yml
+  tasks:
+    - name: Install packages
+      apt:
+        update_cache: true
+        name:
+          - openjdk-17-jre-headless
+          - python3
+          - python3-venv
+          - python3-pip
+          - curl
+          - unzip
+          - uuid-runtime
+        state: present
+
+    - name: Create kafka user
+      user:
+        name: kafka
+        system: true
+        shell: /usr/sbin/nologin
+        create_home: false
+
+    - name: Download Kafka
+      get_url:
+        url: "https://archive.apache.org/dist/kafka/{{ kafka_version }}/kafka_{{ scala_version }}-{{ kafka_version }}.tgz"
+        dest: "/tmp/kafka_{{ scala_version }}-{{ kafka_version }}.tgz"
+        mode: "0644"
+
+    - name: Create Kafka directory
+      file:
+        path: "{{ kafka_dir }}"
+        state: directory
+        owner: kafka
+        group: kafka
+        mode: "0755"
+
+    - name: Extract Kafka
+      unarchive:
+        src: "/tmp/kafka_{{ scala_version }}-{{ kafka_version }}.tgz"
+        dest: /opt
+        remote_src: true
+        creates: "/opt/kafka_{{ scala_version }}-{{ kafka_version }}"
+
+    - name: Link Kafka directory
+      file:
+        src: "/opt/kafka_{{ scala_version }}-{{ kafka_version }}"
+        dest: "{{ kafka_dir }}"
+        state: link
+        force: true
+
+    - name: Create Kafka data dir
+      file:
+        path: "{{ kafka_data_dir }}"
+        state: directory
+        owner: kafka
+        group: kafka
+        mode: "0755"
+
+    - name: Create Kafka KRaft config dir
+      file:
+        path: "{{ kafka_dir }}/config/kraft"
+        state: directory
+        owner: kafka
+        group: kafka
+        mode: "0755"
+
+    - name: Write Kafka server config
+      template:
+        src: server.properties.j2
+        dest: "{{ kafka_dir }}/config/kraft/server.properties"
+        owner: kafka
+        group: kafka
+        mode: "0644"
+
+    - name: Check Kafka storage format
+      stat:
+        path: "{{ kafka_data_dir }}/meta.properties"
+      register: kafka_meta
+      
+    - name: Create kafka data directory
+      file:
+        path: /var/lib/kafka/kraft-combined-logs
+        state: directory
+        owner: kafka
+        group: kafka
+        mode: "0755"
+
+    - name: Generate kafka cluster id
+      command: /opt/kafka/bin/kafka-storage.sh random-uuid
+      register: kafka_cluster_id
+      changed_when: false
+
+    - name: Format kafka storage
+      command: >
+        sudo -u kafka /opt/kafka/bin/kafka-storage.sh format
+        -t {{ kafka_cluster_id.stdout }}
+        -c /opt/kafka/config/kraft/server.properties
+        --ignore-formatted
+
+    - name: Install Kafka service
+      template:
+        src: kafka.service.j2
+        dest: /etc/systemd/system/kafka.service
+        mode: "0644"
+
+    - name: Start Kafka
+      systemd:
+        name: kafka
+        enabled: true
+        state: restarted
+        daemon_reload: true
+
+    - name: Create app directories
+      file:
+        path: "{{ item }}"
+        state: directory
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+        mode: "0755"
+      loop:
+        - "{{ app_dir }}"
+        - "{{ app_dir }}/logs"
+        - "{{ app_dir }}/data"
+
+    - name: Copy Python scripts
+      copy:
+        src: "../python/"
+        dest: "{{ app_dir }}/"
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+        mode: "0755"
+
+    - name: Create venv
+      command: "python3 -m venv {{ app_dir }}/venv"
+      args:
+        creates: "{{ app_dir }}/venv/bin/python"
+      become_user: "{{ ansible_user }}"
+
+    - name: Install Python dependencies
+      pip:
+        virtualenv: "{{ app_dir }}/venv"
+        name:
+          - kafka-python==2.0.2
+          - matplotlib==3.8.4
+
+    - name: Wait for Kafka
+      wait_for:
+        host: "{{ private_ip }}"
+        port: 9092
+        timeout: 60
+
+    - name: Create Kafka topics
+      shell: |
+        {{ kafka_dir }}/bin/kafka-topics.sh --bootstrap-server {{ private_ip }}:9092 --create --if-not-exists --topic {{ item }} --partitions 3 --replication-factor 1
+      loop:
+        - stun_metrics
+        - stun_availability
+        - stun_avg_latency
+        - stun_avg_availability
+        - stun_bottom_ten_percent_latency
+        - stun_global_availability

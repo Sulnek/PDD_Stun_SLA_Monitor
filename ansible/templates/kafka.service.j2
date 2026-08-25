@@ -1,0 +1,16 @@
+[Unit]
+Description=Apache Kafka KRaft
+After=network.target
+
+[Service]
+Type=simple
+User=kafka
+Group=kafka
+ExecStart={{ kafka_dir }}/bin/kafka-server-start.sh {{ kafka_dir }}/config/kraft/server.properties
+ExecStop={{ kafka_dir }}/bin/kafka-server-stop.sh
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=100000
+
+[Install]
+WantedBy=multi-user.target
